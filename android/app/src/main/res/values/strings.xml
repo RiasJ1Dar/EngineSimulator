@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Чотири такти</string>
+    <string name="title_activity_main">Чотири такти</string>
+    <string name="package_name">io.github.riasj1dar.enginesim</string>
+    <string name="custom_url_scheme">io.github.riasj1dar.enginesim</string>
+</resources>
