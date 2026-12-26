@@ -100,7 +100,7 @@ export class EngineVoice {
   private readonly pop = new Float32Array(2); private readonly popDecay = new Float32Array(2);
   private popBudget = 0;
   private valveNoise = 0; private inHp = 0;
-  private turboPhase = 0; private blowOff = 0; private surge = 0; private surgePhase = 0; private surgeNoise = 0;
+  private turboPhase = 0; private flutter = 0; private rush = 0; private wheel = 1; private blowOff = 0; private surge = 0; private surgePhase = 0; private surgeNoise = 0;
   private lobePhase = 0; private gearPhase = 0; private propPhase = 0; private needle = 0; private prevThrottle = 0; private boNoise = 0;
   private starterPhase = 0;
   private seed = 22222;
@@ -125,6 +125,7 @@ export class EngineVoice {
     }
     // Ship cylinders would ring below hearing; keep them in the audible bass.
     const size = Math.min(2.6, Math.cbrt(setup.unitVolume / 0.5));
+    this.wheel = (0.85 + 0.15 * setup.turbos) / Math.max(0.8, size) ** 0.8;
     this.pipes = [0, 1].map((b) => new Pipe(setup.pipeLength * (1 + b * 0.037), rate));
     this.body = [0, 1].map((b) => [
       new Resonator((92 + b * 5) / size, 0.012, rate),
@@ -199,7 +200,7 @@ export class EngineVoice {
           // Firing TDC. No two burns are alike, least of all at idle.
           const spread = this.burn * (0.22 - 0.17 * this.effort);
           this.gain[i] = 1 - spread * this.random() * 1.6;
-          bang += setup.steam || setup.sealed ? 0 : this.burn * (setup.diesel ? 1.25 - 0.5 * this.effort : 0.1 + 0.16 * this.effort + setup.knock * this.effort * (0.6 + 1.8 * this.random()));
+          bang += setup.steam || setup.sealed ? 0 : this.burn * (setup.diesel ? (1.25 - 0.5 * this.effort) * (0.5 + this.random()) : 0.1 + 0.16 * this.effort + setup.knock * this.effort * (0.6 + 1.8 * this.random()));
         }
         // Rods of a sealed engine knock softly as they change direction.
         if (setup.sealed && ((before < 90 && q >= 90) || (before < 270 && q >= 270))) tick += 0.5 + 0.7 * this.effort;
@@ -263,15 +264,18 @@ export class EngineVoice {
       this.valveNoise = this.valveNoise * 0.93 + tick * 0.5;
       const hit = tick * 0.6 + this.needle + this.valveNoise * white * 0.4;
       this.needle = 0;
-      const valves = (this.ticks[0].run(hit) + this.ticks[1].run(hit) * 0.7) * (0.9 + 1.4 * speed) * alive;
+      const valves = (this.ticks[0].run(hit) + this.ticks[1].run(hit) * 0.7) * (0.9 + (setup.diesel ? 0.2 : 1.4) * speed) * alive;
       const thump = bang * (1 + white * 0.5);
       const knock = (this.knock[0].run(thump) * 3 + this.knock[1].run(thump) * 4 + this.knock[2].run(thump) * 3) * (setup.diesel ? 0.2 : 0.16) * this.crowd * this.crowd ** 0.5;
       let mech = (valves * 0.16 + knock) * this.mechanicalLevel * 0.9;
 
       if (setup.turbos) {
-        this.turboPhase += (2 * Math.PI * (1900 + 6800 * this.boost) * (0.85 + 0.15 * setup.turbos)) / rate;
+        // Air rushing through the wheel around the note of its blades, not a clean beep; big wheels sing lower.
+        this.flutter += (white - this.flutter) * 0.002;
+        this.rush += (white - this.rush) * 0.12;
+        this.turboPhase += (2 * Math.PI * (900 + 3100 * this.boost) * this.wheel * (1 + 1.2 * this.flutter)) / rate;
         if (this.turboPhase > 6.283185) this.turboPhase -= 6.283185;
-        mech += Math.sin(this.turboPhase) * this.boost * this.boost * 0.022 * this.intakeLevel;
+        mech += Math.sin(this.turboPhase) * this.boost * this.boost * (0.006 + 0.075 * this.rush) * this.intakeLevel;
         if (this.blowOff > 0.001) {
           this.boNoise += (white - this.boNoise) * 0.35;
           mech += (white - this.boNoise) * this.blowOff * 0.2 * this.intakeLevel;

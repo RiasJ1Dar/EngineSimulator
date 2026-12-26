@@ -23,3 +23,12 @@ it.each(CATALOG)('$id starts, idles, revs up, takes load and stops', (s) => {
   e.stop(); run(e, s.inertia > 50 ? 60 : 30);
   expect(e.rpm, 'stop').toBeLessThan(s.redline * 0.01);
 });
+
+it.each(CATALOG.filter((s) => s.group !== 'jet'))('$id does not run away with the limiter off', (s) => {
+  const e = createEngine(s);
+  e.limiter = false;
+  e.start(); run(e, 4);
+  e.throttle = 1; run(e, 25);
+  expect(e.rpm).toBeGreaterThan(s.redline * 0.93);
+  expect(e.rpm).toBeLessThan(s.redline * 1.25);
+});

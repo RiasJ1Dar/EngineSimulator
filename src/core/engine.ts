@@ -161,7 +161,9 @@ export class Engine {
     const now = (rpm * Math.PI) / 30;
     const inertia = spec.inertia * 2.2;
     const road = drive ? drive.couple(dt, this, now, this.torque + starter, inertia, throttle) : 0;
-    const omega = now + ((this.torque + starter - brake - road) / inertia) * dt;
+    // Limiter off: past the redline the valves float and the engine stops breathing, so it cannot run away.
+    const floating = this.maxTorque * 1.3 * (Math.max(0, rpm / spec.redline - 1.03) / 0.15) ** 2;
+    const omega = now + ((this.torque + starter - brake - road - floating) / inertia) * dt;
     this.rpm = Math.max(0, (omega * 30) / Math.PI);
     if (this.rpm < spec.idle * 0.01 && !this.cranking && !this.ignition) this.rpm = 0;
   }

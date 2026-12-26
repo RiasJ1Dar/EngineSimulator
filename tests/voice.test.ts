@@ -85,3 +85,9 @@ it('flutters without a dump valve, hisses with one and whines with a compressor'
   const howl = (air: 'none' | 'roots') => tone(render(applyTuning(i4, { ...stockTuning(i4), air, boost: 0.6 }), wot(4000)), (4000 / 60) * 12);
   expect(howl('roots')).toBeGreaterThan(1.5 * howl('none'));
 });
+it('a truck diesel at full boost does not beep: no clean tone up high', () => {
+  const x = render(get('i6-diesel'), { ...wot(2200), boost: 1 });
+  let most = 0;
+  for (let f = 5000; f <= 10000; f += 5) most = Math.max(most, tone(x, f));
+  expect(most).toBeLessThan(0.006);
+});
