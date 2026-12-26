@@ -172,8 +172,17 @@ export class Stage {
     const { clientWidth: w, clientHeight: h } = this.host;
     if (!w || !h) return;
     this.renderer.setSize(w, h);
+    const before = Math.min(1, this.camera.aspect);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    // A window that got narrower would cut the engine's sides: step back by as much, keeping the angle the person chose.
+    const step = before / Math.min(1, this.camera.aspect);
+    if (this.model && step !== 1) {
+      this.controls.minDistance *= step;
+      this.controls.maxDistance *= step;
+      this.camera.position.sub(this.controls.target).multiplyScalar(step).add(this.controls.target);
+      this.controls.update();
+    }
     this.model?.setPointScale((h * this.renderer.getPixelRatio()) / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
   }
 }
