@@ -8,6 +8,13 @@ adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 sleep 25
 adb exec-out screencap -p > phone/1-open.png
+# The bare background is light everywhere; an engine brings dark parts.
+dark=$(adb exec-out screencap | python3 -c "
+import sys
+d = sys.stdin.buffer.read(); w = 1080
+print(sum(sum(d[16 + (y * w + x) * 4:][:3]) < 300 for y in range(300, 1250, 10) for x in range(0, w, 10)))")
+echo "Dark points in the scene: $dark"
+[ "$dark" -gt 100 ] || { echo "The scene is empty"; exit 1; }
 # Start, then gas: every place is counted from the yellow start button, the lowest yellow thing on the screen (1080x2400, 2.625 px per CSS px).
 start_at() { adb exec-out screencap | python3 -c "
 import sys

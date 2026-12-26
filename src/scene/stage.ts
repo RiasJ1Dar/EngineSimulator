@@ -70,6 +70,7 @@ export class Stage {
     renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     host.append(renderer.domElement);
+    renderer.domElement.addEventListener('webglcontextrestored', () => { this.drawn = 0; });
     const pm = new THREE.PMREMGenerator(renderer);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.03).texture;
     this.scene.environmentIntensity = 0.85;
@@ -310,6 +311,27 @@ export class Stage {
     this.shake.rotation.z = Math.sin(t * 47) * rough * Math.sin(t * 7.3);
     this.shake.position.y = Math.sin(t * 61) * rough * this.radius * 0.12;
     this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+    if (this.subject && [2, 5, 12, 30, 90].includes(++this.drawn) && this.revived < 5 && this.blank()) this.revive();
+  }
+
+  private drawn = 0;
+  private revived = 0;
+  /** Right after drawing: is the middle row of the picture empty, although the engine stands there? */
+  private blank(): boolean {
+    const gl = this.renderer.getContext();
+    if (gl.isContextLost()) return false;
+    const w = gl.drawingBufferWidth;
+    const row = new Uint8Array(w * 4);
+    gl.readPixels(0, gl.drawingBufferHeight >> 1, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+    return row.every((x) => x === 0);
+  }
+  /** An Android WebView can lose the drawing buffer during the long first frame and then shows nothing until it gets a new one. */
+  private revive(): void {
+    this.revived++;
+    const { clientWidth: w, clientHeight: h } = this.host;
+    this.renderer.setSize(w, Math.max(1, h - 8));
+    this.renderer.setSize(w, h);
     this.renderer.render(this.scene, this.camera);
   }
 
