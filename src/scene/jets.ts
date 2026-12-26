@@ -352,9 +352,9 @@ export class JetModel extends Rig {
       const on = f.reheat ? jet.reheat : pulse ? lit * Math.max(0.08, 0.5 + 0.6 * beat) : lit;
       (u.tint.value as THREE.Color).copy(f.reheat ? WARM : FIRE);
       u.density.value = 0.06 + 0.16 * on; u.burn.value = 2.4; u.heat.value = on * 0.85; u.time.value = this.time * 2.2;
-      f.mesh.visible = this.visible && on > 0.02;
+      f.mesh.visible = this.burning && on > 0.02;
     }
-    this.lamp.intensity = this.visible ? lit * R * R * 9 * (pulse ? 0.5 + 0.5 * beat : 0.93 + 0.07 * Math.sin(this.time * 53)) : 0;
+    this.lamp.intensity = this.burning ? lit * R * R * 9 * (pulse ? 0.5 + 0.5 * beat : 0.93 + 0.07 * Math.sin(this.time * 53)) : 0;
     for (const p of this.plumes) p.plume.update((p.reheat ? jet.reheat : lit * (pulse ? Math.max(0, 0.35 + 0.75 * beat) : 0.35 + 0.65 * jet.effort)) * p.gain, this.time);
     for (const p of this.petals) p.rotation.x = -(0.36 - 0.24 * jet.reheat - 0.06 * (1 - jet.effort));
     // Suction bends the shutters inwards, the explosion slaps them flat against the grid's ribs.

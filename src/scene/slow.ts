@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Engine } from '../core/engine';
 import { CylinderGeometry, cyclePhase, eventsOf, mod, pinDistance, valveLift, visualPhase } from '../core/spec';
 import { Tuning, turboCount } from '../core/tuning';
-import { FlowPaths } from './gas';
+import { FlowPaths, apart } from './gas';
 import { Materials, STROKE_COLORS } from './materials';
 import * as P from './parts';
 import { GasMesh, RAD, Rig, V3, box, polar, span } from './rig';
@@ -145,7 +145,7 @@ export class SteamModel extends Rig {
       const v = -Math.sin((at - 90) * RAD - 0.42) * half * 0.3;
       s.valve.position.x = v;
       span(s.radius, V3(-Math.sin(swing) * B * 0.45, Math.cos(swing) * B * 0.45, 0).add(s.link.position), V3(this.mid - half * 1.9 + v, this.valveY, s.z));
-      if (!this.visible) continue;
+      if (!this.burning) continue;
       for (const slot of [0, 1]) {
         const c = engine.geometry.cylinders.find((y) => y.row === s.row && y.slot === slot)!;
         const k = slot ? -1 : 1;
@@ -159,7 +159,7 @@ export class SteamModel extends Rig {
         (this.flow as unknown as { paths: (FlowPaths & { ends: [number, number] })[] }).paths[c.index].ends = [Math.min(inner, outer), Math.max(inner, outer)];
         const go = engine.running ? 1 : 0;
         // Steam keeps the colours of its strokes: cyan on the way in, violet on the way out.
-        this.flow!.update(c.index, phase < 180 ? 400 + phase : 200 + phase * 0.4, 0, 1, go * valveLift(phase, 'intake', events), go * valveLift(phase, 'exhaust', events), 0, this.flowTime, this.mode === 'xray');
+        if (this.visible) this.flow!.update(c.index, phase < 180 ? 400 + phase : 200 + phase * 0.4, 0, 1, go * valveLift(phase, 'intake', events), go * valveLift(phase, 'exhaust', events), 0, this.flowTime, this.mode === 'xray');
       }
     }
     if (this.visible) this.flow!.commit();
@@ -245,7 +245,7 @@ export class StirlingModel extends Rig {
     const fire = engine.running ? 0.35 + 0.65 * engine.effort : 0;
     if (fire) this.flames[0].fire(fire * 0.4);
     this.fire.intensity = fire * R * R * 40 * (0.9 + 0.1 * Math.sin(this.time * 31));
-    if (!this.visible) return;
+    if (!this.burning) return;
     const p = engine.cycle.pressure[Math.floor(a) % 720] / engine.manifold;
     const dense = Math.min(0.75, Math.max(0.15, 0.4 * p * p));
     const put = (m: GasMesh, from: number, to: number, c: THREE.Color, d: number) => { m.scale.y = Math.max(0.01, to - from); m.position.y = (from + to) / 2; tint(m, c, d, this.flowTime); };
@@ -354,10 +354,11 @@ export class AxialModel extends Rig {
       const phase = cyclePhase(engine.angle, p.c);
       const liftIn = valveLift(phase, 'intake', events); const liftEx = valveLift(phase, 'exhaust', events);
       for (const v of p.valves) { const d = (v.kind === 'intake' ? liftIn : liftEx) * B * 0.12; v.stem.position.y = -d; v.spring.scale.y = v.top - d; }
-      if (!this.visible) continue;
-      const bottom = y + B * 0.34;
-      this.fill(p.gas, bottom, roof, B / 2, phase, Math.min(1, (roof - reach - S - B * 0.34) / (roof - bottom)));
-      this.flow!.update(p.c.index, visualPhase(engine.spec, phase), bottom, roof, liftIn, liftEx, engine.effort, this.flowTime, this.mode === 'xray');
+      if (!this.burning) continue;
+      const away = this.explode * B * 1.6;
+      const [bottom, top] = this.visible ? [y + B * 0.34, roof] : apart(y + B * 0.34, reach - S - B * 0.26 + away, reach + B * 0.34 + S + away);
+      this.fill(p.gas, bottom, top, B / 2, phase, Math.min(1, (roof - reach - S - B * 0.34) / (roof - y - B * 0.34)));
+      if (this.visible) this.flow!.update(p.c.index, visualPhase(engine.spec, phase), bottom, roof, liftIn, liftEx, engine.effort, this.flowTime, this.mode === 'xray');
     }
     if (this.visible) this.flow!.commit();
   }

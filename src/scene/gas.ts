@@ -74,6 +74,11 @@ export function gasMaterial(ring?: [number, number], free = false): THREE.Shader
   });
 }
 
+/** Taken apart, the barrels leave the pistons behind: the charge fills what the barrel still holds, [bottom, top]. */
+export function apart(crown: number, low: number, deck: number): [number, number] {
+  return [Math.min(deck - (deck - low) * 0.06, Math.max(low, crown)), deck];
+}
+
 export function updateGas(m: THREE.ShaderMaterial, phase: number, compression: number, load: number, time: number, height: number): void {
   const u = m.uniforms;
   chargeColor(phase, u.tint.value as THREE.Color);

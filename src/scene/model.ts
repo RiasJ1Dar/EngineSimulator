@@ -4,7 +4,7 @@ import { Engine } from '../core/engine';
 import { CylinderGeometry, Events, cyclePhase, eventsOf, isTwoStroke, pinDistance, valveLift, visualPhase } from '../core/spec';
 import { Tuning, turboCount } from '../core/tuning';
 import { carburettor, centrifugal, injector, mist } from './breathing';
-import { Flame, Flow, FlowPaths, gasMaterial, updateGas } from './gas';
+import { Flame, Flow, FlowPaths, apart, gasMaterial, updateGas } from './gas';
 import { Materials, Role, ViewMode } from './materials';
 import * as P from './parts';
 
@@ -71,6 +71,8 @@ export class EngineModel implements EngineView {
   private readonly roof: number;
   private mode: ViewMode = 'cut';
   private explode = 0;
+  /** Lower edge of the barrels. */
+  private low = 0;
   private heat = 0;
   private time = 0;
   private turboAngle = 0;
@@ -178,6 +180,7 @@ export class EngineModel implements EngineView {
       new THREE.CylinderGeometry(wristR * 1.1, wristR * 1.1, rodW * 0.99, 20, 1, true).rotateX(Math.PI / 2).translate(0, L, 0),
     ]);
     const y0 = Math.max(weightR * 0.55, L + X - r - skirt - 0.02);
+    this.low = y0;
     const gasGeo = new THREE.CylinderGeometry(R * 0.975, R * 0.975, 1, 40, 1);
     // Ports of a two-stroke lie between the crown at bottom dead centre and where they start to open.
     const crownAt = (deg: number) => pinDistance(deg * RAD, r, L) + X + crown;
@@ -709,7 +712,7 @@ export class EngineModel implements EngineView {
     for (const b of this.barrels) b.group.position.copy(b.along).multiplyScalar(e * this.B * 1.35);
     this.root.traverse((o) => { if (o.userData.whole) o.visible = e < 0.02; });
     const inside = this.mode !== 'closed' && e < 0.02;
-    for (const u of this.units) u.gas.visible = inside;
+    for (const u of this.units) u.gas.visible = this.mode !== 'closed';
     this.flow.points.visible = inside;
   }
 
@@ -747,6 +750,7 @@ export class EngineModel implements EngineView {
       m.mesh.material.uniforms.power.value = on;
       m.mesh.material.uniforms.time.value = this.flowTime;
     }
+    const away = this.explode * B * 1.35;
     for (const u of this.units) {
       const phase = cyclePhase(engine.angle, u.c);
       const a = (engine.angle + u.c.throwAngle - u.c.bank) * RAD;
@@ -768,15 +772,15 @@ export class EngineModel implements EngineView {
         if (v.rocker) v.rocker.rotation.x = d / (B * 0.36);
         if (v.pushrod) v.pushrod.position.y = d;
       }
-      if (!inside) { if (u.spark) u.spark.intensity = 0; continue; }
-      const bottom = y + crown;
-      const height = roof - bottom;
+      if (this.mode === 'closed') { if (u.spark) u.spark.intensity = 0; continue; }
+      const [bottom, top] = inside ? [y + crown, roof] : apart(y + crown, this.low + away, deck + away);
+      const height = top - bottom;
       u.gas.scale.y = height;
-      u.gas.position.y = (roof + bottom) / 2;
-      const squeeze = Math.min(1, (roof - deck + 0.12 * r) / Math.max(0.001, height));
-      updateGas(u.gas.material, look, squeeze, engine.running ? Math.max(0.18, load) : 0, this.flowTime, height / (B / 2));
-      if (u.spark) u.spark.intensity = (u.gas.material.uniforms.heat.value as number) * B * B * 5;
-      this.flow.update(u.c.index, look, bottom + 0.01, roof - 0.01, liftIn, liftEx, load, this.flowTime, this.mode === 'xray');
+      u.gas.position.y = (top + bottom) / 2;
+      const squeeze = Math.min(1, (roof - deck + 0.12 * r) / Math.max(0.001, roof - y - crown));
+      updateGas(u.gas.material, look, squeeze, engine.running ? Math.max(0.18, load) : 0, this.flowTime, inside ? height / (B / 2) : Math.min(1.6, height / (B / 2)));
+      if (u.spark) { u.spark.intensity = (u.gas.material.uniforms.heat.value as number) * B * B * 5; u.spark.position.y = inside ? deck : top; }
+      if (inside) this.flow.update(u.c.index, look, bottom + 0.01, roof - 0.01, liftIn, liftEx, load, this.flowTime, this.mode === 'xray');
     }
     if (inside) this.flow.commit();
     for (const f of this.flames) f?.update(dt, this.time);

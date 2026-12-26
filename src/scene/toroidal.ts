@@ -261,7 +261,7 @@ export class ToroidalModel implements EngineView {
     const whole = e < 0.02;
     this.root.traverse((o) => { if (o.userData.whole) o.visible = whole; });
     for (const l of this.links) l.mesh.visible = whole;
-    for (const g of this.gas) g.visible = whole && this.mode !== 'closed';
+    for (const g of this.gas) g.visible = this.mode !== 'closed';
     this.flow.points.visible = whole && this.mode !== 'closed';
   }
   setPointScale(s: number): void { (this.flow.points.material as THREE.ShaderMaterial).uniforms.scale.value = s; }
@@ -299,7 +299,7 @@ export class ToroidalModel implements EngineView {
       l.mesh.scale.y = d.length() / l.length;
     }
 
-    const visible = this.mode !== 'closed' && this.explode < 0.02;
+    const visible = this.mode !== 'closed'; const whole = this.explode < 0.02;
     for (const [i, light] of this.lights.entries()) if (!visible) this.lights[i] && (light.intensity = 0);
     if (!visible) { for (const f of this.flames) f.update(dt, this.time); return; }
     const { compression } = engine.spec;
@@ -321,10 +321,10 @@ export class ToroidalModel implements EngineView {
       m.material.uniforms.span.value = gap * RAD;
       updateGas(m.material, phase, smallest / gap, engine.running ? Math.max(0.18, load) : 0, this.flowTime, 1);
       if (phase < 180 || phase > 700) bright[centre < 180 ? 0 : 1] = Math.max(bright[which], m.material.uniforms.heat.value as number);
-      this.flow.update(c.index, phase, 0, 1, valveLift(phase, 'intake'), valveLift(phase, 'exhaust'), load, this.flowTime, this.mode === 'xray');
+      if (whole) this.flow.update(c.index, phase, 0, 1, valveLift(phase, 'intake'), valveLift(phase, 'exhaust'), load, this.flowTime, this.mode === 'xray');
     }
     this.lights.forEach((l, i) => { l.intensity = bright[i] * this.R * this.R * 18; });
-    this.flow.commit();
+    if (whole) this.flow.commit();
     for (const f of this.flames) f.update(dt, this.time);
   }
 

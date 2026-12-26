@@ -71,7 +71,7 @@ export abstract class Rig implements EngineView {
     const h = Math.max(0.001, top - bottom);
     m.scale.y = h;
     m.position.y = (top + bottom) / 2;
-    updateGas(m.material, visualPhase(this.engine.spec, phase), squeeze, this.engine.running ? Math.max(0.18, this.engine.effort) : 0, this.flowTime, h / R);
+    updateGas(m.material, visualPhase(this.engine.spec, phase), squeeze, this.engine.running ? Math.max(0.18, this.engine.effort) : 0, this.flowTime, this.visible ? h / R : Math.min(1.6, h / R));
     return m.material.uniforms.heat.value as number;
   }
   protected addFlow(paths: FlowPaths[], size: number): Flow {
@@ -135,6 +135,8 @@ export abstract class Rig implements EngineView {
     if (list.length) this.whole(this.add(this.root, P.merge(list.map(([a, b]) => injector(a, b, r))), 'ceramic'));
   }
   protected get visible(): boolean { return this.mode !== 'closed' && this.explode < 0.02; }
+  /** The charge and its fire stay in the cylinders even when the engine is taken apart. */
+  protected get burning(): boolean { return this.mode !== 'closed'; }
 
   setMode(mode: ViewMode): void {
     this.mode = mode;
@@ -145,7 +147,7 @@ export abstract class Rig implements EngineView {
     this.explode = e;
     for (const l of this.layers) l.group.position.copy(l.home).addScaledVector(l.way, e);
     this.root.traverse((o) => { if (o.userData.whole) o.visible = e < 0.02; });
-    for (const g of this.gas) g.visible = this.visible;
+    for (const g of this.gas) g.visible = g instanceof THREE.Mesh ? this.burning : this.visible;
   }
   setPointScale(s: number): void { if (this.flow) (this.flow.points.material as THREE.ShaderMaterial).uniforms.scale.value = s; }
   crackle(bank: number, strength: number): void { (this.flames[bank] ?? this.flames[0])?.fire(strength); }

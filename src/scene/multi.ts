@@ -4,13 +4,13 @@ import { Engine } from '../core/engine';
 import { End, cranksOf, endsOf, halfSpan, pinAngle } from '../core/multicrank';
 import { CylinderGeometry, cyclePhase, eventsOf, pinDistance, valveLift, visualPhase } from '../core/spec';
 import { Tuning, turboCount } from '../core/tuning';
-import { FlowPaths } from './gas';
+import { FlowPaths, apart } from './gas';
 import { Materials } from './materials';
 import * as P from './parts';
 import { GasMesh, RAD, Rig, V3, box, polar } from './rig';
 
 interface Limb { end: End; c: CylinderGeometry; piston: THREE.Object3D; rod: THREE.Object3D }
-interface Pot { c: CylinderGeometry; limbs: Limb[]; gas: GasMesh; valves: { kind: 'intake' | 'exhaust'; stem: THREE.Object3D; spring: THREE.Object3D; top: number }[] }
+interface Pot { c: CylinderGeometry; limbs: Limb[]; gas: GasMesh; barrel: THREE.Object3D; from: number; to: number; valves: { kind: 'intake' | 'exhaust'; stem: THREE.Object3D; spring: THREE.Object3D; top: number }[] }
 
 export class MultiModel extends Rig {
   private readonly cranks: THREE.Group[] = [];
@@ -142,7 +142,7 @@ export class MultiModel extends Rig {
       this.add(barrel, P.liner(R, R * 1.15, low, top, 172, open), 'linerCut');
       this.add(barrel, P.liner(R, R * 1.1, low, top, 0, 0), 'linerFull');
       this.add(barrel, box(B * 1.24, top - low, Math.min(pitch, B * 1.22), B * 0.06).translate(0, (top + low) / 2, 0), 'block');
-      const pot: Pot = { c, limbs, gas: this.chamber(barrel, R), valves: [] };
+      const pot: Pot = { c, limbs, gas: this.chamber(barrel, R), barrel, from: low, to: top, valves: [] };
       this.pots.push(pot);
       const side = spec.layout === 'deltic' ? 1 : spec.layout === 'h' ? (one.crank ? -1 : 1) * Math.sign(one.axis) * -1 : 1;
       const frame = new THREE.Matrix4().makeRotationZ(-one.axis * RAD).setPosition(shaft.x, shaft.y, z);
@@ -273,7 +273,14 @@ export class MultiModel extends Rig {
         v.stem.position.y = -d;
         v.spring.scale.y = v.top - d;
       }
-      if (!this.visible) continue;
+      if (!this.burning) continue;
+      if (!this.visible) {
+        // Cranks and barrels slid apart: find the crowns again, measured along the barrel.
+        const crowns = p.limbs.map(({ piston }) => { piston.updateWorldMatrix(true, false); p.barrel.updateWorldMatrix(true, false); return p.barrel.worldToLocal(piston.localToWorld(new THREE.Vector3(0, crown, 0))).y; });
+        const [from, to] = apart(crowns[0], p.from, crowns.length > 1 ? Math.min(p.to, crowns[1]) : p.to);
+        this.fill(p.gas, from, to, B / 2, phase, 0.4);
+        continue;
+      }
       const top = p.limbs.length > 1 ? 2 * H - heights[1] : roof;
       const tight = p.limbs.length > 1 ? (4 * r) / (engine.spec.compression - 1) : roof - deck + 0.12 * r;
       this.fill(p.gas, heights[0], top, B / 2, phase, Math.min(1, tight / Math.max(0.001, top - heights[0])));

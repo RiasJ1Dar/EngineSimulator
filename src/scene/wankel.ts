@@ -15,7 +15,7 @@ export class WankelModel extends Rig {
   private readonly e: number; private readonly R: number; private readonly w: number;
   private readonly rotors: { g: THREE.Group; offset: number }[] = [];
   private readonly shaft = new THREE.Group();
-  private readonly pockets: { c: CylinderGeometry; mesh: GasMesh; z: number; rim: THREE.Vector3[]; flank: THREE.Vector3[] }[] = [];
+  private readonly pockets: { c: CylinderGeometry; mesh: GasMesh; z: number; housing: THREE.Object3D; rim: THREE.Vector3[]; flank: THREE.Vector3[] }[] = [];
   private readonly arc: { d: number; rho: number; beta: number };
   private readonly smallest: number;
 
@@ -82,7 +82,7 @@ export class WankelModel extends Rig {
         const p = this.layer(V3(0, 0, (slide - 0.5) * w * 2.4), this.root, V3(0, 0, z - pitch / 2));
         this.add(p, new THREE.ExtrudeGeometry(side, { depth: plate * 0.9, bevelEnabled: false }).translate(0, 0, -plate * 0.45), 'head');
       }
-      for (const c of geometry.cylinders.filter((x) => x.row === row)) this.pockets.push(this.pocket(c, z));
+      for (const c of geometry.cylinders.filter((x) => x.row === row)) this.pockets.push({ ...this.pocket(c, z), housing });
     }
     this.add(this.shaft, P.merge([P.bar(e * 1.25, front - back + w * 2.6, 0, 0, 0)]), 'pin');
     const fly = R * 0.95;
@@ -163,9 +163,10 @@ export class WankelModel extends Rig {
       r.g.rotation.z = -a * RAD;
       r.g.position.copy(polar(3 * a, e));
     }
-    if (!this.visible) return;
+    if (!this.burning) return;
     const load = engine.running ? Math.max(0.18, engine.effort) : 0;
     for (const p of this.pockets) {
+      p.mesh.position.z = p.housing.position.z - p.z;
       const phase = cyclePhase(engine.angle, p.c);
       const a = turn(this.rotors[p.c.row].offset) + 120 * p.c.slot;
       const centre = polar(3 * a, e);
@@ -189,8 +190,8 @@ export class WankelModel extends Rig {
       pos.needsUpdate = nor.needsUpdate = loc.needsUpdate = true;
       const v = engine.cycle.volume[Math.floor(phase) % 720];
       updateGas(p.mesh.material, phase, this.smallest / v, load, this.flowTime, 1);
-      this.flow!.update(p.c.index, phase, 0, 1, valveLift(phase, 'intake', VALVES), valveLift(phase, 'exhaust', VALVES), engine.effort, this.flowTime, this.mode === 'xray');
+      if (this.visible) this.flow!.update(p.c.index, phase, 0, 1, valveLift(phase, 'intake', VALVES), valveLift(phase, 'exhaust', VALVES), engine.effort, this.flowTime, this.mode === 'xray');
     }
-    this.flow!.commit();
+    if (this.visible) this.flow!.commit();
   }
 }
