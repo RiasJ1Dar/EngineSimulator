@@ -51,6 +51,8 @@ export interface EngineSpec {
   propeller?: boolean;
   /** Where the pressure goes when the throttle shuts: back to the intake, out with a hiss, or into the compressor. */
   dump?: Dump;
+  /** Electric: a cage of aluminium bars instead of magnets, dragged along by the field. */
+  cage?: boolean;
   /** 0..1 detonation: too much compression and boost for the fuel. */
   knock?: number;
 }

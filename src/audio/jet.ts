@@ -2,11 +2,11 @@
 import type { VoiceParams } from './voice';
 import { IDLE_PARAMS, Resonator } from './dsp';
 
-export type FlowKind = 'turbofan' | 'turbojet' | 'turboprop' | 'pulsejet' | 'ramjet' | 'rocket' | 'electric';
+export type FlowKind = 'turbofan' | 'turbojet' | 'turboprop' | 'pulsejet' | 'ramjet' | 'rocket' | 'electric' | 'mains';
 export interface FlowSetup { flow: FlowKind; redline: number }
 
 interface Mix { rumble: number; roar: number; hiss: number; whine: number; /** Blades that sing, and gear between the shown speed and theirs. */ blades: number; gear: number; body: number }
-const MIX: Record<Exclude<FlowKind, 'electric'>, Mix> = {
+const MIX: Record<Exclude<FlowKind, 'electric' | 'mains'>, Mix> = {
   turbofan: { rumble: 0.5, roar: 0.3, hiss: 0.1, whine: 0.075, blades: 22, gear: 1, body: 90 },
   turbojet: { rumble: 0.6, roar: 0.7, hiss: 0.25, whine: 0.06, blades: 17, gear: 0.9, body: 160 },
   turboprop: { rumble: 0.3, roar: 0.22, hiss: 0.12, whine: 0.07, blades: 18, gear: 0.5, body: 140 },
@@ -27,7 +27,7 @@ export class FlowVoice {
   private phase = 0; private phase2 = 0; private prop = 0; private pulse = 0; private crackle = 0; private slow = 0;
 
   constructor(private readonly setup: FlowSetup, private readonly rate: number) {
-    const f = setup.flow === 'electric' ? 300 : MIX[setup.flow].body;
+    const f = setup.flow === 'electric' || setup.flow === 'mains' ? 300 : MIX[setup.flow].body;
     this.body = [0, 1].map((b) => new Resonator(f * (1 + b * 0.07), 0.01, rate));
     this.tube = [0, 1].map((b) => new Resonator(118 * (1 + b * 2.02), 0.009, rate));
   }
@@ -38,7 +38,7 @@ export class FlowVoice {
   }
 
   render(left: Float32Array, right: Float32Array): void {
-    if (this.setup.flow === 'electric') this.motor(left, right); else this.gas(left, right, MIX[this.setup.flow]);
+    if (this.setup.flow === 'electric') this.motor(left, right); else if (this.setup.flow === 'mains') this.mains(left, right); else this.gas(left, right, MIX[this.setup.flow]);
   }
 
   private follow(k: number): void {
@@ -103,6 +103,28 @@ export class FlowVoice {
   }
 
   /** Magnetic hum of the poles and slots, the inverter's carrier with its sidebands, a little gear and wind. */
+  /** Factory motor: the core hums at twice the supply frequency, the slots sing and the fan blows. */
+  private mains(left: Float32Array, right: Float32Array): void {
+    const { p, rate, setup } = this;
+    const k = 1 / (rate * 0.02);
+    const tau = 2 * Math.PI;
+    for (let f = 0; f < left.length; f++) {
+      this.follow(k);
+      const turn = this.rpm / 60;
+      const n = Math.min(1.2, this.rpm / setup.redline);
+      this.phase = (this.phase + (tau * turn * 2) / rate) % (tau * 4);
+      this.prop = (this.prop + (tau * turn * 28) / rate) % tau;
+      this.phase2 = (this.phase2 + (tau * turn * 7) / rate) % tau;
+      const pull = (0.35 + 0.65 * this.effort) * this.burn;
+      const e = this.phase;
+      const hum = (Math.sin(e * 2) * 0.12 + Math.sin(e * 4) * 0.085 + Math.sin(e * 6) * 0.05 + Math.sin(e * 12) * 0.02) * pull * Math.min(1, turn / 2);
+      const slots = Math.sin(this.prop + 0.6 * Math.sin(e * 2)) * 0.03 * pull * n;
+      this.mid[0] += ((this.random() * 2 - 1) - this.mid[0]) * 0.16;
+      const wind = this.mid[0] * n * n * 0.42 * (1 + 0.35 * Math.sin(this.phase2));
+      const y = hum * p.exhaustLevel * 1.7 + slots * p.mechanicalLevel + wind * p.intakeLevel;
+      left[f] = Math.tanh(y * 1.2); right[f] = Math.tanh((y - wind * p.intakeLevel * 0.5) * 1.2);
+    }
+  }
   private motor(left: Float32Array, right: Float32Array): void {
     const { p, rate, setup } = this;
     const k = 1 / (rate * 0.02);

@@ -103,6 +103,7 @@ export const CATALOG: Entry[] = [
   make('outside', 'stirling', ['Двигун Стірлінга', 'Stirling engine'], 'stirling', 1, [80, 50, 2.4, 140], [150, 1500, 700, 0.02], [0.5, 0, 0.6], { fuel: 'heat', boost: 4 }),
   // Bore is the rotor diameter, stroke the length of the stack, tuned the base speed.
   make('outside', 'electric', ['Електродвигун', 'Electric motor'], 'electric', 1, [160, 134, 1], [0, 16000, 6500, 0.045], [0.5, 0, 0.6], { fuel: 'electric' }),
+  make('outside', 'induction', ['Асинхронний електромотор', 'Induction motor'], 'electric', 1, [130, 140, 1], [0, 1500, 1500, 0.035], [0.5, 0, 0.6], { fuel: 'electric', cage: true }),
 
   make('rare', 'square4', ['Квадратна четвірка', 'Square four'], 'u', 4, [65, 75, 7, 125], [900, 6000, 4200, 0.05], [1.2, 0.1, 0.3]),
   make('rare', 'deltic', ['«Дельтик»: 18 циліндрів, 36 поршнів', 'Deltic: 18 cylinders, 36 pistons'], 'deltic', 18, [130, 184, 15, 330], [600, 2000, 1400, 30], [1.8, 0.15, 0.2], { fuel: 'diesel', twoStroke: 'uniflow', boost: 0.6, blower: 'centrifugal' }),

@@ -8,17 +8,30 @@ adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 sleep 25
 adb exec-out screencap -p > phone/1-open.png
-# Start, then gas: the places are for a 1080x2400 screen.
-# The button is yellow until the engine runs. The emulator is slow and may take a tap for a long press, so try again.
-stopped() { adb exec-out screencap | python3 -c "import sys; d=sys.stdin.buffer.read(); i=16+(1160*1080+60)*4; r,g,b=d[i:i+3]; print(r,g,b); sys.exit(0 if r>200 and b<60 else 1)"; }
-for i in 1 2 3 4 5; do adb shell input tap 280 1203; sleep 6; stopped || break; done
-stopped && { echo "The engine did not start"; adb exec-out screencap -p > phone/2-gas.png; exit 1; }
-adb shell input tap 803 1203
+# Start, then gas: every place is counted from the yellow start button, the lowest yellow thing on the screen (1080x2400, 2.625 px per CSS px).
+start_at() { adb exec-out screencap | python3 -c "
+import sys
+d = sys.stdin.buffer.read(); w = 1080
+ys = [y for y in range(1200, 2400, 4) for x in (540, 600, 660) if (lambda p: p[0] > 200 and 150 < p[1] < 210 and p[2] < 60)(d[16 + (y * w + x) * 4:][:3])]
+low = [y for y in ys if y > max(ys) - 130] if ys else []
+print((min(low) + max(low)) // 2 if low else '')"; }
+y=$(start_at)
+[ -n "$y" ] || { echo "No start button"; exit 1; }
+# The emulator is slow and may take a tap for a long press, so try again.
+for i in 1 2 3 4 5; do adb shell input tap 610 "$y"; sleep 6; [ -n "$(start_at)" ] || break; done
+[ -z "$(start_at)" ] || { echo "The engine did not start"; adb exec-out screencap -p > phone/2-gas.png; exit 1; }
+# D of the automatic, then lock the gas.
+adb shell input tap 347 $((y - 341))
+adb shell input tap 920 $((y - 255))
 sleep 8
 adb exec-out screencap -p > phone/2-gas.png
-# X-ray with the panel folded away.
-adb shell input tap 408 914
-adb shell input tap 1014 2274
+# X-ray from the menu over the dials.
+adb shell input tap 157 $((y - 850))
+sleep 3
+adb exec-out screencap -p > phone/2-menu.png
+adb shell input tap 457 $((y - 664))
+sleep 2
+adb shell input tap 157 $((y - 850))
 sleep 5
 adb exec-out screencap -p > phone/2-xray.png
 adb shell settings put system accelerometer_rotation 0

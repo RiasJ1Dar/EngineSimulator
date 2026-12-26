@@ -1,9 +1,9 @@
 /** Live canvases (tachometer, strokes, p–V, sound wave) and the dyno charts. */
 import { DynoPoint } from '../core/cycle';
 import { Engine } from '../core/engine';
-import { ElectricEngine, POLE_PAIRS } from '../core/electric';
+import { ElectricEngine } from '../core/electric';
 import { Station } from '../core/jet';
-import { EngineSpec, STROKES, isTwoStroke, mod, segmentsOf, shaftRatio } from '../core/spec';
+import { EngineSpec, STROKES, isTwoStroke, mod, segmentsOf } from '../core/spec';
 import { STROKE_COLORS } from '../scene/materials';
 import { h } from './dom';
 import { Key, num, t } from './i18n';
@@ -15,7 +15,7 @@ const GRID = '#cfd8d2';
 const COND = '"Roboto Condensed Variable", sans-serif';
 
 /** Size the canvas to its box and hand out a context in CSS pixels. */
-function begin(c: HTMLCanvasElement): { g: CanvasRenderingContext2D; w: number; h: number } | null {
+export function begin(c: HTMLCanvasElement): { g: CanvasRenderingContext2D; w: number; h: number } | null {
   const w = c.clientWidth; const height = c.clientHeight;
   if (!w || !height) return null;
   const k = Math.min(devicePixelRatio, 2);
@@ -24,41 +24,6 @@ function begin(c: HTMLCanvasElement): { g: CanvasRenderingContext2D; w: number; 
   g.setTransform(k, 0, 0, k, 0, 0);
   g.clearRect(0, 0, w, height);
   return { g, w, h: height };
-}
-
-export function drawTach(c: HTMLCanvasElement, e: Engine, light: boolean): void {
-  const b = begin(c);
-  if (!b) return;
-  const { g, w } = b;
-  const cx = w / 2; const cy = w / 2; const R = w / 2 - 3;
-  const from = Math.PI * 0.8; const sweep = Math.PI * 1.4;
-  const redline = e.spec.redline / shaftRatio(e.spec);
-  const unit = redline > 1500 ? 100 : 10;
-  const top = Math.ceil((redline * 1.12) / unit) * unit;
-  // Slow engines show plain revolutions, fast ones thousands.
-  const kilo = top > 3000;
-  const at = (rpm: number) => from + sweep * Math.min(1.02, rpm / top);
-  const ink = light ? '#e4f4fa' : INK;
-  g.lineWidth = w * 0.035;
-  g.strokeStyle = light ? 'rgba(160,220,240,.2)' : 'rgba(21,32,28,.14)';
-  g.beginPath(); g.arc(cx, cy, R - w * 0.02, from, from + sweep); g.stroke();
-  g.strokeStyle = '#c62f1d';
-  g.beginPath(); g.arc(cx, cy, R - w * 0.02, at(redline), from + sweep); g.stroke();
-  const step = [10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find((s) => top / s <= (kilo ? 10 : 7)) ?? 10000;
-  g.fillStyle = ink; g.strokeStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `600 ${w * 0.085}px ${COND}`;
-  for (let r = 0; r <= top + 1; r += step / 2) {
-    const a = at(r); const major = Math.round(r / (step / 2)) % 2 === 0;
-    const r1 = R - w * 0.045; const r0 = r1 - w * (major ? 0.05 : 0.025);
-    g.lineWidth = major ? 2 : 1;
-    g.beginPath(); g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); g.stroke();
-    if (major) g.fillText(num(kilo ? r / 1000 : r, kilo && step < 1000 ? (step % 500 ? 2 : 1) : 0), cx + Math.cos(a) * (r0 - w * 0.065), cy + Math.sin(a) * (r0 - w * 0.065));
-  }
-  const a = at(e.shaftRpm);
-  g.strokeStyle = '#d9480f'; g.lineWidth = w * 0.022; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(cx - Math.cos(a) * w * 0.05, cy - Math.sin(a) * w * 0.05); g.lineTo(cx + Math.cos(a) * (R - w * 0.1), cy + Math.sin(a) * (R - w * 0.1)); g.stroke();
-  g.fillStyle = ink; g.beginPath(); g.arc(cx, cy, w * 0.04, 0, 7); g.fill();
-  g.lineCap = 'butt';
 }
 
 /** One row per cylinder in firing order: which stroke it is in, with a cursor at "now". */
@@ -155,7 +120,7 @@ export function drawPhases(c: HTMLCanvasElement, e: ElectricEngine): void {
   const { g, w, h: height } = b;
   const mid = height / 2; const amp = (e.ignition ? 0.12 + 0.88 * e.effort : 0) * (mid - 10);
   g.strokeStyle = GRID; g.lineWidth = 1; g.beginPath(); g.moveTo(0, mid); g.lineTo(w, mid); g.stroke();
-  const now = e.angle * POLE_PAIRS;
+  const now = e.phaseAngle;
   const at = (x: number, k: number) => mid - amp * Math.cos(((now + (x / w - 0.5) * 540 - k * 120) * Math.PI) / 180);
   g.font = `700 13px ${COND}`; g.textBaseline = 'middle'; g.lineWidth = 2; g.lineJoin = 'round';
   PHASE_COLORS.forEach((color, k) => {

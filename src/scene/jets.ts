@@ -82,13 +82,13 @@ export class JetModel extends Rig {
   /** Double-walled casing: outer and inner profile, both from back to front. */
   private shell(outer: Line, inner: Line, painted: Role = 'cover', cut: Role = 'linerCut', parent: THREE.Object3D = this.root): void {
     const closed = this.line([...outer, ...[...inner].reverse(), outer[0]]);
-    this.add(parent, sector(closed), cut);
+    this.add(parent, sector(closed), cut).userData.part = 'casing';
     this.add(parent, lathe(closed), painted);
   }
   /** Rows of blades that share one mesh. */
   private rows(parent: THREE.Object3D, role: Role, list: { z: number; hub: number; tip: number; n: number; chord: number; twist: number }[]): void {
     const { R } = this;
-    this.add(parent, P.merge(list.map((b) => P.blades(b.hub * R, b.tip * R, b.n, b.chord * R, b.twist, b.z * R))), role);
+    this.add(parent, P.merge(list.map((b) => P.blades(b.hub * R, b.tip * R, b.n, b.chord * R, b.twist, b.z * R))), role).userData.part = role === 'blade' ? 'compressor' : 'turbine';
   }
   /** Fixed vanes, left out where the casing is open. */
   private vanes(role: Role, list: { z: number; hub: number; tip: number; n: number; chord: number; twist: number }[]): void {
@@ -132,7 +132,7 @@ export class JetModel extends Rig {
     const cowl = this.layer(V3(0, 0, R * 2.1));
     this.shell([[-1.2, 0.99], [-0.6, 1.17], [0.2, 1.25], [0.85, 1.21], [1.08, 1.12], [1.14, 1.07]], [[-1.2, 0.95], [-0.5, 1.02], [0.2, 1.03], [0.7, 1.0], [1.0, 1.01], [1.14, 1.05]], 'cover', 'linerCut', cowl);
     this.shell([[-1.95, 0.37], [-1.5, 0.53], [-0.7, 0.62], [0, 0.6], [0.14, 0.545]], [[-1.95, 0.35], [-1.5, 0.5], [-1.18, 0.45], [-0.8, 0.4], [-0.3, 0.46], [0, 0.51], [0.14, 0.53]], 'block');
-    this.add(this.low, P.blades(0.28 * R, 0.985 * R, 20, 0.36 * R, 0.95, 0.4 * R, 0.05), 'blade');
+    this.add(this.low, P.blades(0.28 * R, 0.985 * R, 20, 0.36 * R, 0.95, 0.4 * R, 0.05), 'blade').userData.part = 'fan';
     this.drum(this.low, [[0.2, 0.3], [0.45, 0.29], [0.6, 0.22], [0.74, 0.1], [0.78, 0]], 'crank');
     // A white comma on the spinner, as on real ones, to show that it turns.
     this.add(this.low, P.merge([0, 1, 2, 3, 4].map((i) => new THREE.SphereGeometry(R * (0.034 - i * 0.004), 12, 8).translate(...polar(i * 24, R * (0.25 - i * 0.03), R * (0.55 + i * 0.03)).toArray()))), 'ceramic');
@@ -144,7 +144,7 @@ export class JetModel extends Rig {
     this.rows(this.high, 'turboHot', [{ z: -1.14, hub: 0.27, tip: 0.43, n: 40, chord: 0.05, twist: -0.8 }]);
     this.rows(this.low, 'turboHot', [0, 1, 2, 3].map((i) => ({ z: -1.24 - i * 0.09, hub: 0.26, tip: 0.455 + i * 0.012, n: 40, chord: 0.05, twist: -0.75 })));
     this.drum(this.low, [[-1.56, 0.26], [-1.2, 0.26]], 'crank');
-    this.add(this.low, P.bar(0.075 * R, 1.75 * R, 0, 0, -0.65 * R), 'gear');
+    this.add(this.low, P.bar(0.075 * R, 1.75 * R, 0, 0, -0.65 * R), 'gear').userData.part = 'shaft';
     this.drum(this.root, [[-2.3, 0], [-2.0, 0.12], [-1.6, 0.25]], 'exhaust');
     this.vanes('saddle', [{ z: -0.2, hub: 0.61, tip: 1.03, n: 14, chord: 0.16, twist: 0.12 }]);
     this.vanes('gear', [0, 1, 2, 3, 4, 5, 6].map((i) => ({ z: -0.36 - i * 0.062, hub: 0.22 + i * 0.012, tip: 0.44 - i * 0.012, n: 30, chord: 0.03, twist: -0.7 })));
@@ -160,10 +160,10 @@ export class JetModel extends Rig {
     this.add(this.root, P.merge([
       sector(this.line([[to, outer], [from - len * 0.2, outer + 0.01], [from, (inner + outer) / 2 + 0.03], [from, (inner + outer) / 2 + 0.03 - w], [from - len * 0.2, outer - w], [to, outer - w], [to, outer]])),
       sector(this.line([[to, inner], [from - len * 0.2, inner], [from, (inner + outer) / 2 - 0.03], [from, (inner + outer) / 2 - 0.03 - w], [from - len * 0.2, inner - w], [to, inner - w], [to, inner]])),
-    ]), 'turboHot');
+    ]), 'turboHot').userData.part = 'burner';
     const nozzles: P.Geo[] = [];
     for (let a = 0; a < 360; a += 20) if (!inWindow(a)) nozzles.push(new THREE.ConeGeometry(R * 0.022, R * 0.07, 12).rotateX(-Math.PI / 2).translate(...polar(a, ((inner + outer) / 2) * R, (from - 0.02) * R).toArray()), P.bar(R * 0.008, R * (outer - inner), 0, 0, 0, 8).rotateX(Math.PI / 2).translate(0, ((inner + outer) / 2 + (outer - inner) / 2) * R, (from + 0.02) * R).rotateZ(-a * RAD));
-    this.add(this.root, P.merge(nozzles), 'bronze');
+    this.add(this.root, P.merge(nozzles), 'bronze').userData.part = 'injector';
     this.fire([[to, inner + 0.01], [from - len * 0.15, inner + 0.02], [from - len * 0.03, (inner + outer) / 2], [from - len * 0.15, outer - 0.02], [to, outer - 0.01]]);
   }
 
@@ -186,7 +186,7 @@ export class JetModel extends Rig {
     this.vanes('turboHot', [{ z: -0.62, hub: 0.55, tip: 0.96, n: 30, chord: 0.12, twist: 0.6 }]);
     this.rows(this.low, 'turboHot', Array.from({ length: prop ? 3 : 2 }, (_, i) => ({ z: -0.76 - i * 0.2, hub: 0.56, tip: 0.955, n: 34, chord: 0.12, twist: -0.75 })));
     this.drum(this.low, [[prop ? -1.24 : -1.04, 0.2], [prop ? -1.23 : -1.03, 0.56], [-0.69, 0.56], [-0.68, 0.2]], 'pin');
-    this.add(this.low, P.bar(0.13 * R, (prop ? 4.2 : 3.2) * R, 0, 0, (prop ? 0.9 : 0.5) * R), 'gear');
+    this.add(this.low, P.bar(0.13 * R, (prop ? 4.2 : 3.2) * R, 0, 0, (prop ? 0.9 : 0.5) * R), 'gear').userData.part = 'shaft';
     this.drum(this.root, prop ? [[-2.0, 0], [-1.6, 0.26], [-1.28, 0.5]] : [[-1.7, 0], [-1.4, 0.3], [-1.08, 0.52]], 'exhaust');
     const cold: Lane['line'] = [[3.7, 0.2, 1.5, COLD], [2.7, 0.36, 1, COLD], [2.05, 0.45, 0.98, COLD], [0.55, 0.76, 0.92, TIGHT], [0.36, 0.6, 0.8, TIGHT], [0, 0.45, 0.89, FIRE], [-0.55, 0.5, 0.9, FIRE], [-1.1, 0.58, 0.93, WARM]];
     if (prop) {
@@ -198,23 +198,23 @@ export class JetModel extends Rig {
       for (let i = 0; i < 3; i++) {
         const g = new THREE.Group();
         g.position.copy(polar(i * 120 + 30, 0.52 * R, gz * R));
-        this.add(g, P.gear(0.31 * R, 23, 0.26 * R, 0.05 * R, 0.1 * R, 5), 'gear');
+        this.add(g, P.gear(0.31 * R, 23, 0.26 * R, 0.05 * R, 0.1 * R, 5), 'gear').userData.part = 'planetGear';
         this.root.add(g);
         this.planets.push(g);
       }
       const inner = P.gearOutline(0.82 * R, 60, -0.05 * R).reverse();
       const rim = Array.from({ length: 64 }, (_, i) => { const p = polar(-i * 5.625, 0.98 * R); return new THREE.Vector2(p.x, p.y); });
-      this.add(this.prop, P.extrude(rim, 0.26 * R, 0, [new THREE.Path(inner)]).translate(0, 0, gz * R), 'crank');
+      this.add(this.prop, P.extrude(rim, 0.26 * R, 0, [new THREE.Path(inner)]).translate(0, 0, gz * R), 'crank').userData.part = 'ringGear';
       this.drum(this.prop, [[gz + 0.14, 0.98], [gz + 0.2, 0.98], [gz + 0.3, 0.2], [gz + 0.95, 0.2]], 'pin');
       this.shell([[2.5, 1.2], [2.8, 1.24], [3.4, 1.1], [3.75, 0.5]], [[2.5, 1.16], [2.8, 1.19], [3.36, 1.05], [3.72, 0.46]], 'block');
-      this.add(this.prop, P.propeller(4.4 * R, 4).rotateY(Math.PI).translate(0, 0, 4.1 * R), 'blade').userData.outside = true;
+      this.add(this.prop, P.propeller(4.4 * R, 4).rotateY(Math.PI).translate(0, 0, 4.1 * R), 'blade').userData = { role: 'blade', outside: true, part: 'propeller' };
       this.lamp.position.set(0.9 * R, 0.6 * R, 0);
       return;
     }
     // Afterburner: spray bars and gutters that hold the flame, then a nozzle that opens for it.
     const ab = new THREE.TorusGeometry(0.62 * R, 0.03 * R, 10, 60);
     this.add(this.root, P.merge([ab.translate(0, 0, -1.8 * R), new THREE.TorusGeometry(0.34 * R, 0.03 * R, 10, 48).translate(0, 0, -1.8 * R), ...[0, 60, 120, 180, 240, 300].map((a) => new THREE.CylinderGeometry(0.018 * R, 0.018 * R, 0.86 * R, 8).translate(0, 0.52 * R, -1.78 * R).rotateZ(-a * RAD))]), 'bronze');
-    this.add(this.root, sector(this.line([[-3.85, 0.93], [-1.3, 0.97], [-1.3, 0.955], [-3.85, 0.915], [-3.85, 0.93]])), 'turboHot');
+    this.add(this.root, sector(this.line([[-3.85, 0.93], [-1.3, 0.97], [-1.3, 0.955], [-3.85, 0.915], [-3.85, 0.93]])), 'turboHot').userData.part = 'reheat';
     this.fire([[-3.8, 0.55], [-3.0, 0.88], [-1.95, 0.72], [-1.86, 0]], true);
     for (let i = 0; i < 16; i++) {
       const hinge = new THREE.Group();
@@ -249,7 +249,7 @@ export class JetModel extends Rig {
       for (const s of [-1, 1]) {
         const f = new THREE.Group();
         f.position.set(0, (y + 0.1 + s * 0.07) * R, 1.62 * R);
-        this.add(f, new THREE.BoxGeometry(wide * R, 0.012 * R, 0.3 * R).translate(0, 0, -0.15 * R), 'valveIn');
+        this.add(f, new THREE.BoxGeometry(wide * R, 0.012 * R, 0.3 * R).translate(0, 0, -0.15 * R), 'valveIn').userData.part = 'flaps';
         f.userData.side = s;
         this.root.add(f);
         this.flaps.push(f);
@@ -300,10 +300,10 @@ export class JetModel extends Rig {
     // The wall is a bundle of tubes: the fuel cools it on the way to the injector.
     const tubes: P.Geo[] = [];
     for (let a = 0; a < 360; a += 7.5) if (!inWindow(a)) tubes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(bell.map(([z, r]) => polar(a, (r + 0.036) * R, z * R))), 36, 0.02 * R, 6));
-    this.add(this.root, P.merge(tubes), 'bronze');
+    this.add(this.root, P.merge(tubes), 'bronze').userData.part = 'cooling';
     this.add(this.root, P.merge([-2.58, -1.7, -0.9, 0.6].map((z) => { const r = z === 0.6 ? 0.45 : bell.reduce((b, p) => (Math.abs(p[0] - z) < Math.abs(b[0] - z) ? p : b))[1] + 0.07; return new THREE.TorusGeometry(r * R, 0.03 * R, 10, 72).translate(0, 0, z * R); })), 'gear');
     const top = this.layer(V3(0, 0, R * 1.2));
-    this.add(top, P.merge([lathe(this.line([[1.5, 0], [1.5, 0.46], [1.62, 0.46], [1.66, 0.42], [1.95, 0.26], [2.05, 0]])), P.bar(0.12 * R, 0.5 * R, 0, 0, 2.2 * R)]), 'head');
+    this.add(top, P.merge([lathe(this.line([[1.5, 0], [1.5, 0.46], [1.62, 0.46], [1.66, 0.42], [1.95, 0.26], [2.05, 0]])), P.bar(0.12 * R, 0.5 * R, 0, 0, 2.2 * R)]), 'head').userData.part = 'injector';
     this.add(top, P.merge([0.1, 0.2, 0.3].flatMap((r, k) => Array.from({ length: 6 + k * 6 }, (_, i) => P.bar(0.017 * R, 0.1 * R, polar((i / (6 + k * 6)) * 360, r * R).x, polar((i / (6 + k * 6)) * 360, r * R).y, 1.47 * R, 10)))), 'ceramic');
     // Turbopump: fuel wheel, oxidiser wheel and the turbine that drives them, all on one shaft.
     const px = 0.98 * R; const py = 0.55 * R;

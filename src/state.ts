@@ -1,6 +1,8 @@
 import { CATALOG, CustomInput, CYLINDER_CHOICES, customSpec } from './core/catalog';
 import { EngineSpec } from './core/spec';
 import { DUMPS, RANGES, airsFor, fuellingsFor, Tuning, stockTuning } from './core/tuning';
+import { BOXES, BoxKind } from './core/drivetrain';
+import { SKINS, Skin } from './ui/cluster';
 import { PAINTS, ViewMode, VIEW_MODES } from './scene/materials';
 import { Lang } from './ui/i18n';
 
@@ -17,6 +19,10 @@ export interface State {
   mix: [number, number, number];
   slowSound: boolean;
   limiter: boolean;
+  /** Gearbox chosen for an engine; untouched engines keep the one from the factory. */
+  boxes: Record<string, BoxKind>;
+  dash: Skin | 'auto';
+  labels: boolean;
 }
 
 const KEY = 'four-strokes';
@@ -25,7 +31,7 @@ const defaults = (): State => ({
   custom: { layout: 'v', cylinders: 4, bankAngle: 90, bore: 80, stroke: 60, compression: 12, boost: 0, fuel: 'petrol', redline: 11000 },
   tuning: {}, paint: PAINTS[0], view: 'cut', pace: 0.05,
   lang: (navigator.language ?? 'uk').startsWith('en') ? 'en' : 'uk',
-  volume: 0.8, mix: [1, 1, 1], slowSound: false, limiter: true,
+  volume: 0.8, mix: [1, 1, 1], slowSound: false, limiter: true, boxes: {}, dash: 'auto', labels: false,
 });
 
 export const stockSpec = (s: State): EngineSpec => (s.engine === 'custom' ? customSpec(s.custom) : CATALOG.find((e) => e.id === s.engine) ?? CATALOG[0]);
@@ -63,6 +69,8 @@ export function load(): State {
       engine: oneOf(raw.engine, [...CATALOG.map((e) => e.id), 'custom'], s.engine), custom: cleanCustom(raw.custom ?? {}, s.custom),
       paint: oneOf(raw.paint, PAINTS, s.paint), view: oneOf(raw.view, VIEW_MODES, s.view), pace: oneOf(raw.pace, [1, 0.2, 0.05, 0.01], s.pace), lang: oneOf(raw.lang, ['uk', 'en'], s.lang),
       volume: within(raw.volume, [0, 1, 0.01], s.volume), mix: s.mix.map((m, i) => within(raw.mix?.[i], [0, 1.5, 0.01], m)), slowSound: raw.slowSound === true, limiter: raw.limiter !== false,
+      dash: oneOf(raw.dash, ['auto', ...SKINS] as const, 'auto'), labels: raw.labels === true,
+      boxes: Object.fromEntries(Object.entries(raw.boxes ?? {}).filter(([id, k]) => (id === 'custom' || CATALOG.some((e) => e.id === id)) && Object.hasOwn(BOXES, k))),
     });
     for (const [id, tune] of Object.entries(raw.tuning ?? {})) {
       const spec = id === 'custom' ? customSpec(s.custom) : CATALOG.find((e) => e.id === id);

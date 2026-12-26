@@ -1,5 +1,6 @@
 /** Live engine: crank speed from gas, friction and load torque, with starter, idle control and limiter. */
 import { ATM, Cycle, DynoPoint, boostAt, computeCycle, dynoCurve, frictionTorque, fullManifold, volumes } from './cycle';
+import type { Drivetrain } from './drivetrain';
 import { EngineGeometry, EngineSpec, buildGeometry, cyclePhase, isExternal, shaftRatio } from './spec';
 
 const PULL_SECONDS = 9;
@@ -16,6 +17,9 @@ export class Engine {
   load = 0;
   limiter = true;
   ignition = false;
+
+  /** Gearbox and vehicle; null for engines that never see a road. */
+  drive: Drivetrain | null = null;
 
   rpm = 0;
   /** Crank angle shown on screen, 0..720. The sound keeps its own phase. */
@@ -52,7 +56,7 @@ export class Engine {
   get power(): number { return (this.torque * this.rpm * Math.PI) / 30000; }
   /** 0..1, how hard the cylinders are working. */
   get effort(): number {
-    return this.fuelCut || !this.ignition ? 0 : Math.min(1, Math.max(0, isExternal(this.spec) ? 1 : (this.manifold / ATM - 0.2) / (0.8 + this.spec.boost)) * this.fuel);
+    return this.fuelCut || this.drive?.cut || !this.ignition ? 0 : Math.min(1, Math.max(0, isExternal(this.spec) ? 1 : (this.manifold / ATM - 0.2) / (0.8 + this.spec.boost)) * this.fuel);
   }
   protected fuel = 0;
   /** Dyno pull in progress: seconds since it began. */
@@ -70,12 +74,12 @@ export class Engine {
 
   get pulling(): boolean { return this.pull >= 0; }
   /** Full-throttle dyno pull: the brake lets the speed climb steadily from idle to the redline. */
-  startPull(): void { this.ignition = true; this.cranking = 0; this.pulled.length = 0; this.pull = 0; }
+  startPull(): void { this.ignition = true; this.cranking = 0; this.pulled.length = 0; this.pull = 0; this.drive?.neutral(); }
   cancelPull(): void { this.pull = -1; }
 
   step(dt: number, timeScale = 1): void {
     // One thermodynamic cycle per frame is plenty; the dynamics run in finer steps.
-    const burning = this.ignition && !this.fuelCut && (isExternal(this.spec) || this.rpm > this.spec.idle * 0.09);
+    const burning = this.ignition && !this.fuelCut && !this.drive?.cut && (isExternal(this.spec) || this.rpm > this.spec.idle * 0.09);
     this.cycle = computeCycle(
       this.spec, { manifold: this.manifold, rpm: this.rpm, fuel: burning ? this.fuel : 0 }, this.volume,
     );
@@ -101,7 +105,9 @@ export class Engine {
 
   protected advance(dt: number): void {
     const { spec } = this;
-    const { rpm } = this;
+    const { rpm, drive } = this;
+    // While the gear changes the box works the pedal.
+    const throttle = drive ? drive.pedal(this.throttle, rpm) : this.throttle;
     if (this.limiter && rpm > spec.redline) this.fuelCut = true;
     else if (!this.limiter || rpm < spec.redline * 0.975) this.fuelCut = false;
 
@@ -109,12 +115,12 @@ export class Engine {
     const error = (spec.idle - rpm) / spec.idle;
     if (this.ignition) this.idleAir = clamp(this.idleAir + error * dt * 0.5, 0, 0.5);
     const governed = this.ignition ? clamp(this.idleAir + error * 0.5, 0, 0.7) : 0;
-    const pedal = Math.max(this.throttle, governed);
+    const pedal = Math.max(throttle, governed);
 
     // Without a dump valve the trapped boost beats its way back through the compressor.
-    if (spec.boost && (spec.turbos ?? 1) > 0 && spec.dump === 'none' && this.lastThrottle - this.throttle > 0.25 && this.boost > spec.boost * 0.3) this.surge = this.boost / spec.boost;
-    this.lastThrottle += (this.throttle - this.lastThrottle) * Math.min(1, dt / 0.08);
-    if (this.throttle > 0.3) this.surge = 0;
+    if (spec.boost && (spec.turbos ?? 1) > 0 && spec.dump === 'none' && this.lastThrottle - throttle > 0.25 && this.boost > spec.boost * 0.3) this.surge = this.boost / spec.boost;
+    this.lastThrottle += (throttle - this.lastThrottle) * Math.min(1, dt / 0.08);
+    if (throttle > 0.3) this.surge = 0;
     this.surge = Math.max(0, this.surge - dt * 0.95);
     this.surgePhase += dt * (9 + 13 * this.surge);
 
@@ -146,13 +152,16 @@ export class Engine {
     this.torque = rpm > 1 ? gas - friction : 0;
 
     // The load is a fan-type brake: full load holds the engine near two thirds of the redline.
-    const brake = this.load * this.maxTorque * 1.25 * (rpm / (spec.redline * 0.75)) ** 2;
+    const brake = drive ? 0 : this.load * this.maxTorque * 1.25 * (rpm / (spec.redline * 0.75)) ** 2;
     let starter = 0;
     if (this.cranking > 0) {
       this.cranking = rpm > spec.idle * 0.6 ? 0 : this.cranking - dt;
       starter = clamp((spec.idle * 0.4 - rpm) / (spec.idle * 0.12), 0, 1) * (friction + this.maxTorque * 0.35);
     }
-    const omega = (rpm * Math.PI) / 30 + ((this.torque + starter - brake) / (spec.inertia * 2.2)) * dt;
+    const now = (rpm * Math.PI) / 30;
+    const inertia = spec.inertia * 2.2;
+    const road = drive ? drive.couple(dt, this, now, this.torque + starter, inertia, throttle) : 0;
+    const omega = now + ((this.torque + starter - brake - road) / inertia) * dt;
     this.rpm = Math.max(0, (omega * 30) / Math.PI);
     if (this.rpm < spec.idle * 0.01 && !this.cranking && !this.ignition) this.rpm = 0;
   }
