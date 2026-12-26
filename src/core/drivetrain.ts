@@ -68,6 +68,8 @@ export function boxesFor(spec: EngineSpec, v: Vehicle | null): BoxKind[] {
 export type Notice = 'stopFirst' | 'overrev' | '';
 const G = 9.81;
 const AIR = 1.2;
+/** A real car rolls out of gear for minutes. Here it stops in seconds: m/s², and 1/s on top of it. */
+const COAST = [1.2, 0.06];
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
 
 export class Drivetrain {
@@ -218,7 +220,9 @@ export class Drivetrain {
     const before = this.speed;
     let next = before + ((push - air) / v.mass) * dt;
     // Brakes and rolling only ever slow the wheels down; they never push them back.
-    const slow = (hold / v.mass) * dt;
+    // Out of gear, engine off, or foot off the gas; an automatic may still creep at idle.
+    const loose = !this.gap && (!this.clutch || !engine.ignition || (throttle < 0.01 && Math.abs(this.matched()) > spec.idle * 1.3));
+    const slow = (hold / v.mass + (loose ? COAST[0] + COAST[1] * Math.abs(before) : 0)) * dt;
     next = Math.abs(next) <= slow ? 0 : next - Math.sign(next) * slow;
     this.speed = next;
     this.distance += Math.abs(next) * dt;

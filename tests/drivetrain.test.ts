@@ -90,6 +90,35 @@ describe('drivetrain', () => {
     expect(d.speed).toBe(0);
   });
 
+  test.each(['v8-cross', 'i4-bike', 'i6-diesel', 'electric'])('%s soon stops in neutral or with the engine off', (id) => {
+    for (const off of [false, true]) {
+      const { e, d } = car(id);
+      d.speed = 100 / 3.6;
+      if (off) { d.drive(); e.stop(); }
+      const t = run(e, 60, () => d.speed === 0);
+      expect(t).toBeGreaterThan(4);
+      expect(t).toBeLessThan(18);
+    }
+  });
+
+  test.each(['v8-cross', 'i4', 'i4-bike', 'i6-diesel', 'electric'])('%s slows down in gear no later than in neutral', (id) => {
+    const to = (gear: boolean): number => {
+      const { e, d } = car(id);
+      d.speed = 80 / 3.6;
+      if (gear) d.drive();
+      return run(e, 60, () => d.kmh < 25);
+    };
+    // A lorry loses a little while its box is between gears.
+    expect(to(true)).toBeLessThanOrEqual(to(false) + 1);
+  });
+
+  test('an automatic still creeps in D with the foot off the gas', () => {
+    const { e, d } = car('v8-cross', 'at8');
+    d.drive();
+    run(e, 20);
+    expect(d.kmh).toBeGreaterThan(3);
+  });
+
   test('without a gear the engine revs freely', () => {
     const { e, d } = car('i4');
     e.throttle = 1;
