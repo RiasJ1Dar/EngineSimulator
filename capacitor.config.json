@@ -2,5 +2,6 @@
   "appId": "io.github.riasj1dar.enginesim",
   "appName": "Чотири такти",
   "webDir": "dist",
-  "android": { "backgroundColor": "#1c2925" }
+  "android": { "backgroundColor": "#1c2925" },
+  "plugins": { "SystemBars": { "style": "DARK" } }
 }

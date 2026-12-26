@@ -102,7 +102,7 @@ export function drawPV(c: HTMLCanvasElement, e: Engine): void {
   // Square-root scale keeps the gas-exchange loop readable next to the combustion peak.
   const X = (v: number) => l + (v / vMax) * (w - l - 6);
   const Y = (p: number) => btm - Math.sqrt(Math.max(0, p / 1e5) / nice) * (btm - 8);
-  g.font = `500 11px ${COND}`; g.fillStyle = MUTED; g.strokeStyle = GRID; g.lineWidth = 1; g.textBaseline = 'middle'; g.textAlign = 'right';
+  g.font = `500 12px ${COND}`; g.fillStyle = MUTED; g.strokeStyle = GRID; g.lineWidth = 1; g.textBaseline = 'middle'; g.textAlign = 'right';
   for (const p of nice > 10 ? [1, nice / 10, nice / 4, nice / 2, nice] : [1, nice / 2, nice]) {
     const y = Math.round(Y(p * 1e5)) + 0.5;
     g.beginPath(); g.moveTo(l, y); g.lineTo(w, y); g.stroke();
@@ -218,7 +218,7 @@ export function dynoChart(field: 'torque' | 'power', d: DynoSet, tunedDiffers: b
   }
   const xs = [10, 20, 50, 100, 200, 500, 1000, 2000, 3000, 5000].find((q) => (xMax - xMin) / q <= 6) ?? 10000;
   const fine = digits(raw); const near = xMax > 1500 ? 50 : 1;
-  for (let r = Math.ceil(xMin / xs) * xs; r <= xMax; r += xs) svg.append(s('text', { x: X(r), y: H - 5, 'text-anchor': 'middle' }, num(r)));
+  for (let r = Math.ceil(xMin / xs) * xs; r <= xMax; r += xs) svg.append(s('text', { x: X(r) > W - 16 ? W : X(r), y: H - 5, 'text-anchor': X(r) > W - 16 ? 'end' : 'middle' }, num(r)));
   const path = (pts: DynoPoint[], cls: string) => {
     if (pts.length > 1) svg.append(s('path', { class: cls, d: pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.rpm).toFixed(1)} ${Y(p[field]).toFixed(1)}`).join('') }));
   };

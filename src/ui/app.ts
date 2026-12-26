@@ -46,6 +46,8 @@ export class App {
   private last = 0;
   private tick = 0;
   private pullSeen = false;
+  private query = '';
+  private kind: (typeof GROUPS)[number] | 'all' = 'all';
   private stockDyno: Engine['dyno'] = [];
   /** Peak power of every engine in the list, worked out while nothing else happens. */
   private readonly peaks = new Map<string, number>();
@@ -155,7 +157,7 @@ export class App {
   private keyboard(): void {
     addEventListener('keydown', (e) => {
       const at = e.target as HTMLElement;
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || at.closest('input[type=search]')) return;
       if (e.code === 'Space' && !at.closest('button, summary')) { e.preventDefault(); this.pedal = true; }
       else if (e.code === 'KeyL') this.lockGas(!this.locked);
       else if (e.code === 'KeyS') this.toggleEngine();
@@ -193,10 +195,13 @@ export class App {
     pedal.addEventListener('keydown', (e) => { if ((e as KeyboardEvent).key === 'Enter') press(true)(); });
     pedal.addEventListener('keyup', press(false));
 
-    this.panel = h('div.panel-body');
+    // On an upright phone the panel folds away and leaves the engine the whole screen.
+    const fold = h('button.fold', { type: 'button', 'aria-controls': 'panel', onclick: () => this.fold(!this.layout.classList.contains('folded')) });
+    fold.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    this.panel = h('div.panel-body', { id: 'panel', role: 'tabpanel' });
     this.layout = h('main.layout', { 'data-view': this.s.view },
       h('section.stage', { 'aria-label': t('view') },
-        this.host,
+        this.view3d(),
         h('header.plate', {}, h('h1', {}, t('title')), h('p.engine-name')),
         h('div.hud', {},
           this.tach,
@@ -221,24 +226,62 @@ export class App {
         pedal),
       h('aside.panel', {},
         h('nav.tabs', { role: 'tablist' }, ...TABS.map((k) => h('button', {
-          type: 'button', role: 'tab', id: `tab-${k}`, 'aria-selected': String(k === this.tab), onclick: () => { this.tab = k; this.renderPanel(); },
-        }, t(k)))),
+          type: 'button', role: 'tab', id: `tab-${k}`, 'aria-controls': 'panel', 'aria-selected': String(k === this.tab), onclick: () => {
+            this.tab = k;
+            this.fold(false);
+            this.renderPanel();
+          },
+          onkeydown: (e: KeyboardEvent) => {
+            const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            this.tab = TABS[(TABS.indexOf(k) + step + TABS.length) % TABS.length];
+            this.renderPanel();
+            this.layout.querySelector<HTMLElement>(`#tab-${this.tab}`)!.focus();
+          },
+        }, t(k))), fold),
         this.panel));
     this.root.replaceChildren(this.layout);
     this.setPaused(this.paused);
+    this.fold(false);
     this.renderPanel();
+  }
+
+  private fold(on: boolean): void {
+    this.layout.classList.toggle('folded', on);
+    const b = this.layout.querySelector('.fold')!;
+    b.setAttribute('aria-expanded', String(!on));
+    b.setAttribute('aria-label', t(on ? 'unfold' : 'fold'));
+  }
+
+  private view3d(): HTMLElement {
+    this.host.tabIndex = 0;
+    this.host.setAttribute('role', 'application');
+    this.host.setAttribute('aria-label', t('orbit'));
+    this.host.onkeydown = (e) => {
+      const move = ({ ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -6], ArrowDown: [0, 6], '+': [0, 0, 0.88], '=': [0, 0, 0.88], '-': [0, 0, 1.14] } as Record<string, [number, number, number?]>)[e.key];
+      if (move) { e.preventDefault(); this.stage.orbit(...move); }
+    };
+    return this.host;
   }
 
   private wrap(cls: string, el: HTMLElement): HTMLElement { el.classList.add(cls); return el; }
 
   private renderPanel(): void {
-    this.layout.querySelectorAll('[role=tab]').forEach((b) => b.setAttribute('aria-selected', String(b.id === `tab-${this.tab}`)));
+    this.layout.querySelectorAll('[role=tab]').forEach((b) => {
+      b.setAttribute('aria-selected', String(b.id === `tab-${this.tab}`));
+      b.setAttribute('tabindex', b.id === `tab-${this.tab}` ? '0' : '-1');
+    });
+    this.panel.setAttribute('aria-labelledby', `tab-${this.tab}`);
     this.dynoBox = null;
     this.pullBtn = null;
-    const top = this.panel.dataset.tab === this.tab ? this.panel.scrollTop : 0;
+    const same = this.panel.dataset.tab === this.tab;
+    const top = same ? this.panel.scrollTop : 0;
     this.panel.dataset.tab = this.tab;
     this.panel.replaceChildren(...{ engines: () => this.enginesTab(), tuning: () => this.tuningTab(), gauges: () => this.gaugesTab(), sound: () => this.soundTab() }[this.tab]());
     this.panel.scrollTop = top;
+    // Open the long list where the current engine is.
+    if (!same && this.tab === 'engines') this.panel.querySelector('.engine[aria-pressed=true]')?.scrollIntoView({ block: 'start' });
     this.layout.querySelector('.engine-name')!.textContent = this.engineName();
     this.refreshDyno();
   }
@@ -260,17 +303,49 @@ export class App {
       if (id !== 'custom' && !this.peaks.has(id)) waiting.push(() => { this.peaks.set(id, createEngine(spec).maxPower * HP); fill(); });
       const chosen = id === this.s.engine;
       const note = chosen ? noteFor(spec) : '';
-      return [h('button.engine', { type: 'button', 'aria-pressed': String(chosen), onclick: () => this.choose(id) },
+      return [h('button.engine', { type: 'button', 'data-id': id, 'aria-pressed': String(chosen), onclick: () => this.choose(id) },
         h('b', {}, this.nameOf(id)), facts,
         // The firing rhythm over two crank turns: what you will hear.
         h('i.rhythm', { 'aria-hidden': 'true' }, ...fires.map((f) => h('u', { style: `left:${(f / 720) * 100}%` })))), note ? h('p.note', {}, note) : null];
     };
-    const list = GROUPS.map((g) => h('section.group', {}, h('h2', {}, t(`g_${g}`)), ...CATALOG.filter((s) => s.group === g).flatMap((s) => row(s.id, s))));
-    list.push(h('section.group', {}, h('h2', {}, t('g_own')), ...row('custom', customSpec(this.s.custom))));
+    const list = GROUPS.map((g) => h('section.group', { 'data-kind': g }, h('h2', {}, t(`g_${g}`)), ...CATALOG.filter((s) => s.group === g).flatMap((s) => row(s.id, s))));
+    list.push(h('section.group', { 'data-kind': 'own' }, h('h2', {}, t('g_own')), ...row('custom', customSpec(this.s.custom))));
     // A few milliseconds per engine: between frames nobody notices.
     const next = () => { if (this.tab !== 'engines' || !list[0].isConnected) return; const work = waiting.shift(); if (work) { work(); setTimeout(next, 30); } };
     setTimeout(next, 300);
-    return [h('div.engines', {}, ...list)];
+    return [this.finder(list), h('div.engines', {}, ...list)];
+  }
+
+  /** Search and kinds above the list; they hide rows in place, so typing never loses the field. */
+  private finder(list: HTMLElement[]): HTMLElement {
+    const plain = (s: string) => s.toLowerCase().replace(/[-\s’'«»,]+/g, ' ').trim();
+    // Both languages, the group and the way it breathes: "turbo" finds every turbocharged engine.
+    const words = new Map(CATALOG.map((s) => [s.id, plain([...s.name, t(`g_${s.group}`), s.fuel === 'diesel' ? 'дизель diesel' : '', (s.turbos ?? (s.boost && !s.blower && !isExternal(s) ? 1 : 0)) ? 'турбо турбіна turbo' : '', s.blower ? 'компресор blower supercharger' : ''].join(' '))]));
+    const empty = h('p.empty', { hidden: true }, t('nothing'), h('button.quiet', { type: 'button', onclick: () => { this.query = field.value = ''; this.kind = 'all'; apply(); field.focus(); } }, t('clear')));
+    const field = h('input', { type: 'search', placeholder: t('findHint'), 'aria-label': t('find'), autocomplete: 'off', spellcheck: 'false', enterkeyhint: 'search', oninput: () => { this.query = field.value; apply(); this.panel.scrollTop = 0; } }) as HTMLInputElement;
+    field.value = this.query;
+    const kinds = (['all', ...GROUPS] as const).map((k) => h('button.kind', { type: 'button', 'data-kind': k, onclick: () => { this.kind = k; apply(); this.panel.scrollTop = 0; } }, t(`f_${k}`)));
+    const apply = () => {
+      const asked = plain(this.query).split(' ').filter(Boolean);
+      let shown = 0;
+      for (const g of list) {
+        let here = 0;
+        for (const b of g.querySelectorAll<HTMLElement>('.engine')) {
+          const text = words.get(b.dataset.id!) ?? plain(t('custom'));
+          const on = (this.kind === 'all' || g.dataset.kind === this.kind) && asked.every((w) => text.includes(w));
+          b.hidden = !on;
+          const note = b.nextElementSibling;
+          if (note instanceof HTMLElement && note.matches('.note')) note.hidden = !on;
+          here += +on;
+        }
+        g.hidden = !here;
+        shown += here;
+      }
+      empty.hidden = shown > 0;
+      kinds.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.kind === this.kind)));
+    };
+    apply();
+    return h('div.finder', {}, field, h('div.kinds', { role: 'group', 'aria-label': t('kinds') }, ...kinds), empty);
   }
 
   private tuningTab(): HTMLElement[] {

@@ -133,6 +133,17 @@ export class Stage {
     this.controls.update();
   }
 
+  /** Turns the view by degrees and zooms: the keyboard's answer to dragging. */
+  orbit(turn: number, lift: number, zoom = 1): void {
+    const { target, minDistance, maxDistance } = this.controls;
+    const at = new THREE.Spherical().setFromVector3(this.camera.position.clone().sub(target));
+    at.theta += (turn * Math.PI) / 180;
+    at.phi = Math.min(Math.PI - 0.1, Math.max(0.1, at.phi + (lift * Math.PI) / 180));
+    at.radius = Math.min(maxDistance, Math.max(minDistance, at.radius * zoom));
+    this.camera.position.setFromSpherical(at).add(target);
+    this.controls.update();
+  }
+
   setMode(mode: ViewMode): void {
     this.mode = mode;
     this.floor.visible = mode !== 'xray';
