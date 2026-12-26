@@ -8,11 +8,17 @@ adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 sleep 25
 adb exec-out screencap -p > phone/1-open.png
-adb shell input tap 887 1160
+# Start, then gas: the places are for a 1080x2400 screen.
+adb shell input tap 280 1203
 sleep 6
-adb shell input tap 887 1340
+adb shell input tap 803 1203
 sleep 8
 adb exec-out screencap -p > phone/2-gas.png
+# X-ray with the panel folded away.
+adb shell input tap 408 914
+adb shell input tap 1014 2274
+sleep 5
+adb exec-out screencap -p > phone/2-xray.png
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 sleep 8
