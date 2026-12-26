@@ -253,6 +253,8 @@ export class App {
   private render(): void {
     document.title = `${t('title')} — ${t('subtitle')}`;
     this.pop = null;
+    this.labels.clear();
+    const open = !!this.layout?.classList.contains('open');
     this.flag = h('span.sr', { role: 'status' });
     this.startBtn = h('button.start', { type: 'button', onclick: () => this.toggleEngine() }, t('start'));
     this.controls = h('div.controls');
@@ -282,6 +284,7 @@ export class App {
           },
         }, t(k)))), (() => { const b = h('button.close', { type: 'button', 'aria-label': t('close'), onclick: () => this.sheet(false) }, icon('close')); return b; })()),
         this.panel));
+    this.layout.classList.toggle('open', open);
     this.root.replaceChildren(this.layout);
     this.stage.margin = this.s.labels ? 1.25 : 1;
     this.renderControls();
