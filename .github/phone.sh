@@ -29,15 +29,16 @@ for i in 1 2 3 4 5; do adb shell input tap 610 "$y"; sleep 6; [ -n "$(start_at)"
 [ -z "$(start_at)" ] || { echo "The engine did not start"; adb exec-out screencap -p > phone/2-gas.png; exit 1; }
 # D of the automatic, then lock the gas.
 adb shell input tap 347 $((y - 341))
+sleep 6
 adb shell input tap 920 $((y - 255))
 sleep 8
 adb exec-out screencap -p > phone/2-gas.png
 # X-ray from the menu over the dials.
 adb shell input tap 157 $((y - 850))
-sleep 3
+sleep 8
 adb exec-out screencap -p > phone/2-menu.png
 adb shell input tap 457 $((y - 664))
-sleep 2
+sleep 6
 adb shell input tap 157 $((y - 850))
 sleep 5
 adb exec-out screencap -p > phone/2-xray.png
