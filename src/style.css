@@ -17,6 +17,9 @@
 html, body { margin: 0; height: 100%; overscroll-behavior: none; }
 body { background: var(--enamel); color: var(--ink); font: 400 14.5px/1.45 var(--body); -webkit-tap-highlight-color: transparent; }
 button, input { font: inherit; color: inherit; }
+/* A long press on a control must press it, not select its label. Reading text stays selectable. */
+.layout { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.note, .facts, table, input[type='search'] { user-select: text; -webkit-user-select: text; }
 button { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; box-shadow: 0 0 0 4px var(--enamel); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

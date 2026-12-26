@@ -9,8 +9,10 @@ adb shell am start -W -n "$app/.MainActivity"
 sleep 25
 adb exec-out screencap -p > phone/1-open.png
 # Start, then gas: the places are for a 1080x2400 screen.
-adb shell input tap 280 1203
-sleep 6
+# The button is yellow until the engine runs. The emulator is slow and may take a tap for a long press, so try again.
+stopped() { adb exec-out screencap | python3 -c "import sys; d=sys.stdin.buffer.read(); i=16+(1160*1080+60)*4; r,g,b=d[i:i+3]; print(r,g,b); sys.exit(0 if r>200 and b<60 else 1)"; }
+for i in 1 2 3 4 5; do adb shell input tap 280 1203; sleep 6; stopped || break; done
+stopped && { echo "The engine did not start"; adb exec-out screencap -p > phone/2-gas.png; exit 1; }
 adb shell input tap 803 1203
 sleep 8
 adb exec-out screencap -p > phone/2-gas.png
